@@ -94,17 +94,19 @@ fn bench_responses(c: &mut Criterion) {
         });
     });
 
-    // R2: end-to-end read/format with in-memory SQLite
-    let store = Store::connect("sqlite::memory:");
-    // Seed data (done once, outside timed loops)
-    for i in 0..50 {
-        store.record_success(
-            "add",
-            serde_json::json!({"i": i, "a": i, "b": 1}),
-            &(i + 1).to_string(),
-        );
-    }
-    rt.block_on(wait_for_count(&store, 50));
+    // R2: end-to-end read/format with in-memory SQLite (seed inside the Tokio runtime).
+    let store = rt.block_on(async {
+        let store = Store::connect("sqlite::memory:");
+        for i in 0..50 {
+            store.record_success(
+                "add",
+                serde_json::json!({"i": i, "a": i, "b": 1}),
+                &(i + 1).to_string(),
+            );
+        }
+        wait_for_count(&store, 50).await;
+        store
+    });
 
     c.bench_function("responses/store_list_50", |b| {
         b.to_async(&rt).iter(|| async {
