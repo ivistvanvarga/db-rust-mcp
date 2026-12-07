@@ -41,3 +41,12 @@ toml = "1.1.6"
 [dev-dependencies]
 # Tests call handlers directly instead of over a transport, so they build their own
 # `RequestContext`; `tokio-util` itself is a normal dependency for the SSE transport.
+criterion = { version = "0.6.0", features = ["html_reports", "async_tokio"] }
+
+[[bench]]
+name = "server"
+harness = false
+
+[[bench]]
+name = "responses"
+harness = false

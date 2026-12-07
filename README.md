@@ -402,6 +402,25 @@ cargo test
 cargo build
 ```
 
+### Benchmarks (Criterion)
+
+In-process benchmarks live under `benches/` (run with `cargo bench`, not with `cargo test`):
+
+- `benches/server.rs` — `Calculator`/handler paths (tool calls via `ServerHandler`, `list_tools`, prompts/resources listing, `get_info`) with storage disabled.
+- `benches/responses.rs` — response/formatting (R1) plus end-to-end read/format paths with an in-memory SQLite store (R2), e.g. `HistoryEntry::to_line`, prompt/resource catalogue helpers, `resources::read` after seeding.
+
+```bash
+cargo bench
+cargo bench --bench server
+cargo bench --bench responses
+```
+
+Criterion writes reports under `target/criterion/`. A first run compiles dependencies; for a quick smoke check use smaller sampling, for example:
+
+```bash
+cargo bench --bench server -- --sample-size 10 --warm-up-time 0.1 --measurement-time 0.1
+```
+
 Tests are hermetic: `cargo test` passes on a bare checkout with **no database running**.
 
 | Layer | File | What it proves |
