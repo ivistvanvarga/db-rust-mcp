@@ -20,6 +20,8 @@
 //! database is not a missing resource. Only a URI this server does not serve, or an id with no row
 //! behind it, is a `resource_not_found`.
 
+use std::sync::LazyLock;
+
 use rmcp::{
     ErrorData as McpError,
     model::{ReadResourceResult, Resource, ResourceContents, ResourceTemplate},
@@ -56,9 +58,7 @@ pub enum Target {
 /// Shared with the `calc_history` tool so a client gets the same words whichever way it asks.
 pub const NO_HISTORY: &str = "no calculations recorded yet";
 
-/// The resource list, in a stable order.
-#[must_use]
-pub fn list() -> Vec<Resource> {
+static RESOURCES: LazyLock<Vec<Resource>> = LazyLock::new(|| {
     vec![
         Resource::new(HISTORY_URI, "calculation-history")
             .with_description(
@@ -67,11 +67,9 @@ pub fn list() -> Vec<Resource> {
             )
             .with_mime_type(MIME_TYPE),
     ]
-}
+});
 
-/// The resource templates, in a stable order.
-#[must_use]
-pub fn templates() -> Vec<ResourceTemplate> {
+static RESOURCE_TEMPLATES: LazyLock<Vec<ResourceTemplate>> = LazyLock::new(|| {
     vec![
         ResourceTemplate::new(
             format!("{OPERATION_URI_PREFIX}{{operation}}"),
@@ -90,6 +88,18 @@ pub fn templates() -> Vec<ResourceTemplate> {
             )
             .with_mime_type(MIME_TYPE),
     ]
+});
+
+/// The resource list, in a stable order.
+#[must_use]
+pub fn list() -> Vec<Resource> {
+    RESOURCES.clone()
+}
+
+/// The resource templates, in a stable order.
+#[must_use]
+pub fn templates() -> Vec<ResourceTemplate> {
+    RESOURCE_TEMPLATES.clone()
 }
 
 /// Decide what a URI points at.

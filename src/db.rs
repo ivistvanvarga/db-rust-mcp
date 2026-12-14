@@ -254,27 +254,6 @@ impl Dialect {
         }
     }
 
-    /// The bind marker for the `index`-th (1-based) argument.
-    ///
-    /// This is the *only* SQL syntax that differs between these three backends: PostgreSQL numbers
-    /// its placeholders, MySQL and SQLite both use bare `?`. Writing the queries in one dialect's
-    /// spelling and rewriting the markers here is what keeps a single copy of the SQL text.
-    const fn placeholder(self, index: usize) -> &'static str {
-        match self {
-            Self::Postgres => match index {
-                1 => "$1",
-                2 => "$2",
-                3 => "$3",
-                4 => "$4",
-                5 => "$5",
-                // Every call site passes a literal index, so this cannot be reached; panicking in a
-                // `const fn` keeps a future sixth argument from compiling into a broken query.
-                _ => panic!("PostgreSQL placeholders are limited to $1..=$5"),
-            },
-            Self::MySql | Self::Sqlite => "?",
-        }
-    }
-
     /// Append one call.
     ///
     /// `created_at` is written by the server instead of being left to the column default so that all
@@ -282,28 +261,36 @@ impl Dialect {
     /// defaults disagree: SQLite's `CURRENT_TIMESTAMP` is a `YYYY-MM-DD HH:MM:SS` string that does
     /// not sort against the RFC 3339 text `DateTime<Utc>` writes, and MySQL's `TIMESTAMP` silently
     /// shifts by the session time zone. See the migration files.
-    fn insert_sql(self) -> String {
-        format!(
-            "INSERT INTO calc_history (operation, inputs, result, error, created_at) \
-             VALUES ({}, {}, {}, {}, {})",
-            self.placeholder(1),
-            self.placeholder(2),
-            self.placeholder(3),
-            self.placeholder(4),
-            self.placeholder(5),
-        )
+    fn insert_sql(self) -> &'static str {
+        match self {
+            Self::Postgres => {
+                "INSERT INTO calc_history (operation, inputs, result, error, created_at) \
+                 VALUES ($1, $2, $3, $4, $5)"
+            }
+            Self::MySql | Self::Sqlite => {
+                "INSERT INTO calc_history (operation, inputs, result, error, created_at) \
+                 VALUES (?, ?, ?, ?, ?)"
+            }
+        }
     }
 
     /// Most recent entries first. `id` breaks ties, which are real: the SQLite and MySQL defaults
     /// only have second resolution.
-    fn list_sql(self) -> String {
-        format!(
-            "SELECT id, operation, inputs, result, error, created_at \
-             FROM calc_history \
-             ORDER BY created_at DESC, id DESC \
-             LIMIT {}",
-            self.placeholder(1),
-        )
+    fn list_sql(self) -> &'static str {
+        match self {
+            Self::Postgres => {
+                "SELECT id, operation, inputs, result, error, created_at \
+                 FROM calc_history \
+                 ORDER BY created_at DESC, id DESC \
+                 LIMIT $1"
+            }
+            Self::MySql | Self::Sqlite => {
+                "SELECT id, operation, inputs, result, error, created_at \
+                 FROM calc_history \
+                 ORDER BY created_at DESC, id DESC \
+                 LIMIT ?"
+            }
+        }
     }
 
     fn delete_sql(self) -> &'static str {
@@ -314,19 +301,21 @@ impl Dialect {
     ///
     /// MySQL will not accept a subquery over the table being deleted from in `NOT IN`, so it gets a
     /// derived-table join instead; the other two accept the portable form.
-    fn prune_sql(self) -> String {
-        let keep = format!(
-            "SELECT id FROM calc_history ORDER BY created_at DESC, id DESC LIMIT {}",
-            self.placeholder(1)
-        );
+    fn prune_sql(self) -> &'static str {
         match self {
-            Self::Postgres | Self::Sqlite => {
-                format!("DELETE FROM calc_history WHERE id NOT IN ({keep})")
+            Self::Postgres => {
+                "DELETE FROM calc_history WHERE id NOT IN \
+                 (SELECT id FROM calc_history ORDER BY created_at DESC, id DESC LIMIT $1)"
             }
-            Self::MySql => format!(
-                "DELETE h FROM calc_history h LEFT JOIN ({keep}) keep ON h.id = keep.id \
-                 WHERE keep.id IS NULL"
-            ),
+            Self::Sqlite => {
+                "DELETE FROM calc_history WHERE id NOT IN \
+                 (SELECT id FROM calc_history ORDER BY created_at DESC, id DESC LIMIT ?)"
+            }
+            Self::MySql => {
+                "DELETE h FROM calc_history h LEFT JOIN \
+                 (SELECT id FROM calc_history ORDER BY created_at DESC, id DESC LIMIT ?) keep \
+                 ON h.id = keep.id WHERE keep.id IS NULL"
+            }
         }
     }
 
@@ -945,17 +934,17 @@ pub mod testing {
     }
 
     /// The `INSERT` a backend would send, placeholders included.
-    pub fn insert_sql(dialect: Dialect) -> String {
+    pub fn insert_sql(dialect: Dialect) -> &'static str {
         dialect.insert_sql()
     }
 
     /// The `SELECT` a backend would send, placeholders included.
-    pub fn list_sql(dialect: Dialect) -> String {
+    pub fn list_sql(dialect: Dialect) -> &'static str {
         dialect.list_sql()
     }
 
     /// The retention `DELETE` a backend would send, placeholders included.
-    pub fn prune_sql(dialect: Dialect) -> String {
+    pub fn prune_sql(dialect: Dialect) -> &'static str {
         dialect.prune_sql()
     }
 

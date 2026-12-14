@@ -10,6 +10,8 @@
 //! unknown argument or an unknown operation is a client error, so a typo fails loudly instead of
 //! producing a subtly wrong message.
 
+use std::sync::LazyLock;
+
 use rmcp::{
     ErrorData as McpError,
     model::{
@@ -32,12 +34,7 @@ pub const CHECK_STORAGE: &str = "check_storage_health";
 /// completion list serves `prompts/get` and `resources/read` alike.
 pub const OPERATION_ARGUMENT: &str = "operation";
 
-/// Every prompt this server offers, in a stable order.
-///
-/// Built per call rather than held in a `static`: `Prompt` owns `String`s, so there is no const
-/// form, and `prompts/list` is not hot.
-#[must_use]
-pub fn list() -> Vec<Prompt> {
+static PROMPTS: LazyLock<Vec<Prompt>> = LazyLock::new(|| {
     vec![
         Prompt::new(
             REVIEW_HISTORY,
@@ -65,6 +62,12 @@ pub fn list() -> Vec<Prompt> {
             None,
         ),
     ]
+});
+
+/// Every prompt this server offers, in a stable order.
+#[must_use]
+pub fn list() -> Vec<Prompt> {
+    PROMPTS.clone()
 }
 
 /// Render a prompt into the messages a client should hand to a model.
@@ -136,6 +139,8 @@ pub fn completions(name: &str, argument: &str, value: &str) -> Result<Vec<String
     }
 }
 
+const PROMPT_NAMES: [&str; 2] = [REVIEW_HISTORY, CHECK_STORAGE];
+
 /// The prompt names, in catalogue order.
 ///
 /// Kept as its own list rather than derived from [`list`] so the common case — naming the
@@ -143,7 +148,7 @@ pub fn completions(name: &str, argument: &str, value: &str) -> Result<Vec<String
 /// stops the two from drifting apart.
 #[must_use]
 pub fn names() -> Vec<&'static str> {
-    vec![REVIEW_HISTORY, CHECK_STORAGE]
+    PROMPT_NAMES.to_vec()
 }
 
 /// One user message, which is what every prompt here produces: the model is the one doing the work.
