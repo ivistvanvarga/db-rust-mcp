@@ -395,12 +395,27 @@ Two deliberate differences from PostgreSQL's defaults, both documented in the mi
 
 ## Development
 
+Run all Rust code inside the devcontainer during development so the toolchain, OS
+libraries, and service hostnames match the project environment. Do not run `cargo`
+commands on the host.
+
+Start the stack (once per session):
+
 ```bash
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
-cargo build
+podman-compose -f .devcontainer/compose.yaml up -d --build
 ```
+
+Then run commands in the `app` container:
+
+```bash
+podman-compose -f .devcontainer/compose.yaml exec app cargo fmt --check
+podman-compose -f .devcontainer/compose.yaml exec app cargo clippy --all-targets -- -D warnings
+podman-compose -f .devcontainer/compose.yaml exec app cargo test
+podman-compose -f .devcontainer/compose.yaml exec app cargo build
+```
+
+If you are already in an attached devcontainer shell, run the same `cargo ...` commands
+there directly (no `podman-compose exec` prefix needed).
 
 ### Benchmarks (Criterion)
 

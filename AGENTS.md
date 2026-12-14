@@ -140,15 +140,20 @@ that by awaiting them.
 
 ## Repo hygiene
 
+- Run all Rust code inside the devcontainer during development (the toolchain, OS libraries, and
+  service hostnames match there). Use `podman-compose -f .devcontainer/compose.yaml exec app <cmd>`
+  from the host, or run `<cmd>` directly inside an attached devcontainer shell. Do not run `cargo`
+  on the host. See `README.md` § Development for the canonical commands.
 - `depends_on` does not wait for the databases (podman-compose ignores health conditions) and the
   app must not block on startup. `:z` on the `/workspace` bind is required on SELinux hosts. The
   `.devcontainer/Dockerfile` exists only to restore `PATH` in login shells via `/etc/profile.d`.
   `rust-toolchain.toml` pins `stable`, so the container downloads it on first use; drift from the
   image's Rust is expected.
-- Verify before finishing: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
-  `cargo test`, `cargo build`, `cargo audit`. No CI and no `[lints]` table. One reviewed ignore lives
-  in `.cargo/audit.toml`; GHSA-only advisories are a SUPERSET of RustSec and belong in `SECURITY.md`
-  instead. Add an ignore only with a written rationale.
+- Verify before finishing (inside the devcontainer): `cargo fmt --check`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo build`, `cargo audit`. No CI and
+  no `[lints]` table. One reviewed ignore lives in `.cargo/audit.toml`; GHSA-only advisories are a
+  SUPERSET of RustSec and belong in `SECURITY.md` instead. Add an ignore only with a written
+  rationale.
 - `Cargo.lock` is committed. Every Rust file and the verification script carries
   `SPDX-License-Identifier: BSD-3-Clause` on its first line (after the shebang in the script); keep
   it in step with `Cargo.toml`, `LICENSE` and README's License section. Never add a header — not even

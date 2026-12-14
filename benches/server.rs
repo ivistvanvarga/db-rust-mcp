@@ -13,17 +13,30 @@ use rmcp::{
 use serde_json::json;
 use tokio::runtime::Runtime;
 
-fn request_context() -> RequestContext<RoleServer> {
-    // Mirror tests/support: RequestContext isn't constructible directly in rmcp 3.12.
+/// A peer for building request contexts without a real client.
+///
+/// Mirrors `tests/support`: the context is borrowed off a throwaway in-process service. The service
+/// handle is leaked so the peer stays valid for the process. Created once per benchmark, not per
+/// iteration, so the benchmark measures the handler path rather than service setup.
+fn test_peer(rt: &Runtime) -> rmcp::service::Peer<RoleServer> {
     struct Noop;
     impl ServerHandler for Noop {}
 
-    let (reader, writer) = tokio::io::duplex(256);
-    let running =
-        rmcp::service::serve_directly::<RoleServer, Noop, _, _, _>(Noop, (reader, writer), None);
-    let peer = running.peer().clone();
-    std::mem::forget(running);
-    RequestContext::new(rmcp::model::RequestId::Number(0), peer)
+    rt.block_on(async {
+        let (reader, writer) = tokio::io::duplex(256);
+        let running = rmcp::service::serve_directly::<RoleServer, Noop, _, _, _>(
+            Noop,
+            (reader, writer),
+            None,
+        );
+        let peer = running.peer().clone();
+        std::mem::forget(running);
+        peer
+    })
+}
+
+fn request_context(peer: &rmcp::service::Peer<RoleServer>) -> RequestContext<RoleServer> {
+    RequestContext::new(rmcp::model::RequestId::Number(0), peer.clone())
 }
 
 fn call_param(name: &str, arguments: serde_json::Value) -> CallToolRequestParams {
@@ -40,13 +53,14 @@ fn bench_server(c: &mut Criterion) {
 
     // Build once: tool router is constructed in Calculator::new, so this measures call/list paths.
     let calculator = Calculator::new(Store::disabled());
+    let peer = test_peer(&rt);
 
     c.bench_function("server/call_tool/add", |b| {
         b.to_async(&rt).iter(|| async {
             let _ = calculator
                 .call_tool(
                     call_param("add", json!({"a": 2, "b": 40})),
-                    request_context(),
+                    request_context(&peer),
                 )
                 .await
                 .expect("add should succeed");
@@ -58,7 +72,7 @@ fn bench_server(c: &mut Criterion) {
             let _ = calculator
                 .call_tool(
                     call_param("sub", json!({"a": 7, "b": 2})),
-                    request_context(),
+                    request_context(&peer),
                 )
                 .await
                 .expect("sub should succeed");
@@ -70,7 +84,7 @@ fn bench_server(c: &mut Criterion) {
             let _ = calculator
                 .call_tool(
                     call_param("mul", json!({"a": 6, "b": 7})),
-                    request_context(),
+                    request_context(&peer),
                 )
                 .await
                 .expect("mul should succeed");
@@ -82,7 +96,7 @@ fn bench_server(c: &mut Criterion) {
             let _ = calculator
                 .call_tool(
                     call_param("div", json!({"dividend": 9.0, "divisor": 2.0})),
-                    request_context(),
+                    request_context(&peer),
                 )
                 .await
                 .expect("div should succeed");
@@ -95,7 +109,7 @@ fn bench_server(c: &mut Criterion) {
             let _ = calculator
                 .call_tool(
                     call_param("div", json!({"dividend": 9.0, "divisor": 0.0})),
-                    request_context(),
+                    request_context(&peer),
                 )
                 .await
                 .expect("div by zero is a tool error result, not a dispatch error");
@@ -105,7 +119,7 @@ fn bench_server(c: &mut Criterion) {
     c.bench_function("server/list_tools", |b| {
         b.to_async(&rt).iter(|| async {
             let _ = calculator
-                .list_tools(None::<PaginatedRequestParams>, request_context())
+                .list_tools(None::<PaginatedRequestParams>, request_context(&peer))
                 .await
                 .expect("list_tools should succeed");
         });
@@ -120,7 +134,7 @@ fn bench_server(c: &mut Criterion) {
     c.bench_function("server/list_prompts", |b| {
         b.to_async(&rt).iter(|| async {
             let _ = calculator
-                .list_prompts(None::<PaginatedRequestParams>, request_context())
+                .list_prompts(None::<PaginatedRequestParams>, request_context(&peer))
                 .await
                 .expect("list_prompts should succeed");
         });
@@ -129,7 +143,7 @@ fn bench_server(c: &mut Criterion) {
     c.bench_function("server/list_resources", |b| {
         b.to_async(&rt).iter(|| async {
             let _ = calculator
-                .list_resources(None::<PaginatedRequestParams>, request_context())
+                .list_resources(None::<PaginatedRequestParams>, request_context(&peer))
                 .await
                 .expect("list_resources should succeed");
         });
@@ -138,7 +152,7 @@ fn bench_server(c: &mut Criterion) {
     c.bench_function("server/list_resource_templates", |b| {
         b.to_async(&rt).iter(|| async {
             let _ = calculator
-                .list_resource_templates(None::<PaginatedRequestParams>, request_context())
+                .list_resource_templates(None::<PaginatedRequestParams>, request_context(&peer))
                 .await
                 .expect("list_resource_templates should succeed");
         });
